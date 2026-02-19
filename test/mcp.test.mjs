@@ -82,7 +82,7 @@ describe("MCP Server", () => {
     assert.equal(init.result.serverInfo.version, "0.1.0");
   });
 
-  it("lists all 9 tools", async () => {
+  it("lists all 11 tools", async () => {
     const responses = await withMcpServer([
       { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }
     ]);
@@ -94,9 +94,11 @@ describe("MCP Server", () => {
       "retell_create_flow",
       "retell_delete_flow",
       "retell_deploy_flow",
+      "retell_get_agent",
       "retell_get_flow",
       "retell_lint_file",
       "retell_lint_flow",
+      "retell_list_agents",
       "retell_list_flows",
       "retell_update_flow"
     ]);
@@ -124,7 +126,7 @@ describe("MCP Server", () => {
             flow: {
               start_node_id: "a",
               nodes: [
-                { id: "a", next_node_id: "b" },
+                { id: "a", type: "conversation", instruction: { type: "prompt", text: "Hello" }, next_node_id: "b" },
                 { id: "b", type: "end" }
               ]
             }

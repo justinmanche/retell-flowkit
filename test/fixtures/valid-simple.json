@@ -3,19 +3,22 @@
   "nodes": [
     {
       "id": "greeting",
-      "type": "start",
+      "type": "conversation",
+      "instruction": {"type": "prompt", "text": "Greet the caller warmly."},
       "next_node_id": "ask_name"
     },
     {
       "id": "ask_name",
-      "type": "question",
+      "type": "conversation",
+      "instruction": {"type": "prompt", "text": "Ask the caller for their name."},
       "conditions": [
         { "destination_node_id": "confirm" }
       ]
     },
     {
       "id": "confirm",
-      "type": "statement",
+      "type": "conversation",
+      "instruction": {"type": "prompt", "text": "Confirm the details with the caller."},
       "next_node_id": "goodbye"
     },
     {

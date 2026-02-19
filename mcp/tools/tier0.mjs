@@ -24,18 +24,23 @@ export function registerTier0(server, { apiKey }) {
     description:
       "Validate a Retell conversation flow JSON object in memory. " +
       "Use this BEFORE writing a flow to disk to catch structural errors early " +
-      "(missing start_node_id, broken references, cycles, unreachable nodes). " +
+      "(missing start_node_id, broken references, cycles, unreachable nodes, invalid node types, missing required properties). " +
       "Returns { ok, errors, warnings, stats }.",
     inputSchema: {
       flow: z.object({}).passthrough().describe("The flow JSON object to validate"),
       strict_cycles: z
         .boolean()
         .optional()
-        .describe("Treat cycles as errors (default: true)")
+        .describe("Treat cycles as errors (default: true)"),
+      strict_types: z
+        .boolean()
+        .optional()
+        .describe("Validate node types and required properties (default: true)")
     }
-  }, async ({ flow, strict_cycles }) => {
+  }, async ({ flow, strict_cycles, strict_types }) => {
     const strictCycles = strict_cycles ?? true;
-    const result = lintFlowObject(flow, { strictCycles });
+    const strictNodeTypes = strict_types ?? true;
+    const result = lintFlowObject(flow, { strictCycles, strictNodeTypes });
     return { content: [{ type: "text", text: formatResult(result) }] };
   });
 

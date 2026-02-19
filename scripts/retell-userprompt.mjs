@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 function readStdin() {
   return new Promise((resolve) => {
     let data = "";
@@ -12,15 +10,26 @@ function readStdin() {
 function looksRetellRelated(text) {
   const t = (text || "").toLowerCase();
   if (!t) return false;
-  const needles = [
-    "retell",
-    "conversation flow",
-    "call flow",
-    "voice agent",
-    "broken-flow",
-    "flow.json"
+
+  // Tier 1: Compound phrases that fire unconditionally
+  const compounds = [
+    "retell agent", "retell flow", "conversation flow", "call flow",
+    "voice agent", "flow.json", "broken-flow", "flow_id",
+    "agent_id", "conversation_flow_id", ".flow.md"
   ];
-  return needles.some((n) => t.includes(n));
+  if (compounds.some(c => t.includes(c))) return true;
+
+  // Tier 2: "retell" requires co-occurrence with an intent word
+  if (t.includes("retell")) {
+    const intents = [
+      "agent", "create", "update", "fix", "delete", "deploy",
+      "list", "voice", "conversation", "flow", "push", "generate",
+      "publish", "lint", "validate", "review", "modify", "broken"
+    ];
+    if (intents.some(w => t.includes(w))) return true;
+  }
+
+  return false;
 }
 
 const raw = await readStdin();
@@ -51,7 +60,14 @@ const additionalContext = [
   "- Avoid accidental cycles/loops unless explicitly required.",
   "- Keep the graph readable: forward progression and explicit end states.",
   "- Always lint (retell_lint_flow) before pushing to catch structural errors early.",
-  "- Apply minimal changes and iterate when validation feedback appears."
+  "- Apply minimal changes and iterate when validation feedback appears.",
+  "",
+  "RETELL AGENT CONTRACT (auto-injected):",
+  "- Use retell_list_agents and retell_get_agent to find and inspect agents.",
+  "- retell_get_agent returns both agent config and embedded flow JSON for review.",
+  "- When fixing an agent, determine if the issue is a FLOW problem (node logic, transitions) or a CONFIG problem (voice, model, language) before making changes.",
+  "- Always confirm with the user before creating or deleting agents.",
+  "- Agents reference flows via response_engine.conversation_flow_id — treat agent+flow as one unit."
 ].join("\n");
 
 process.stdout.write(

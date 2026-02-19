@@ -66,7 +66,7 @@ describe("lintFlowObject", () => {
 
   it("errors on broken destination reference", async () => {
     const flow = await loadFixture("broken-destination.json");
-    const result = lintFlowObject(flow);
+    const result = lintFlowObject(flow, { strictNodeTypes: false });
     assert.equal(result.ok, false);
     assert.ok(result.errors.some(e => e.message.includes("does_not_exist")));
   });
@@ -80,7 +80,7 @@ describe("lintFlowObject", () => {
 
   it("errors on 3-node cycle (strict mode)", async () => {
     const flow = await loadFixture("cycle-3-node.json");
-    const result = lintFlowObject(flow, { strictCycles: true });
+    const result = lintFlowObject(flow, { strictCycles: true, strictNodeTypes: false });
     assert.equal(result.ok, false);
     assert.ok(result.errors.some(e => e.message.includes("Cycle detected")));
     assert.ok(result.errors.some(e => e.message.includes("remove the transition")));
@@ -88,14 +88,14 @@ describe("lintFlowObject", () => {
 
   it("warns on 3-node cycle (non-strict mode)", async () => {
     const flow = await loadFixture("cycle-3-node.json");
-    const result = lintFlowObject(flow, { strictCycles: false });
+    const result = lintFlowObject(flow, { strictCycles: false, strictNodeTypes: false });
     assert.equal(result.ok, true);
     assert.ok(result.warnings.some(w => w.message.includes("Cycle detected")));
   });
 
   it("warns on self-loop", async () => {
     const flow = await loadFixture("self-loop.json");
-    const result = lintFlowObject(flow, { strictCycles: false });
+    const result = lintFlowObject(flow, { strictCycles: false, strictNodeTypes: false });
     assert.ok(result.warnings.some(w => w.message.includes("Self-loop")));
   });
 
@@ -124,7 +124,7 @@ describe("lintFlowObject", () => {
         { id: "b", type: "end" }
       ]
     };
-    const result = lintFlowObject(flow);
+    const result = lintFlowObject(flow, { strictNodeTypes: false });
     assert.equal(result.ok, true);
     assert.equal(result.stats.edgeCount, 1);
   });
@@ -136,8 +136,88 @@ describe("lintFlowObject", () => {
         { id: "a", type: "question" }
       ]
     };
-    const result = lintFlowObject(flow);
+    const result = lintFlowObject(flow, { strictNodeTypes: false });
     assert.ok(result.warnings.some(w => w.message.includes("no outgoing")));
+  });
+});
+
+// --- node type validation tests ---
+
+describe("node type validation", () => {
+  it("errors on unrecognized node type", () => {
+    const flow = {
+      start_node_id: "a",
+      nodes: [{ id: "a", type: "start" }]
+    };
+    const result = lintFlowObject(flow);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(e => e.message.includes("unrecognized type")));
+  });
+
+  it("errors on missing type field", () => {
+    const flow = {
+      start_node_id: "a",
+      nodes: [{ id: "a" }]
+    };
+    const result = lintFlowObject(flow);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(e => e.message.includes('missing a "type" field')));
+  });
+
+  it("errors on missing required property", () => {
+    const flow = {
+      start_node_id: "a",
+      nodes: [{ id: "a", type: "function" }]
+    };
+    const result = lintFlowObject(flow);
+    assert.ok(result.errors.some(e => e.message.includes('missing required property "tool_id"')));
+  });
+
+  it("passes with valid types and required props", () => {
+    const flow = {
+      start_node_id: "a",
+      nodes: [
+        {
+          id: "a",
+          type: "conversation",
+          instruction: { type: "prompt", text: "Hello." },
+          next_node_id: "b"
+        },
+        { id: "b", type: "end" }
+      ]
+    };
+    const result = lintFlowObject(flow);
+    assert.equal(result.ok, true);
+  });
+
+  it("downgrades to warnings with strictNodeTypes:false", () => {
+    const flow = {
+      start_node_id: "a",
+      nodes: [{ id: "a", type: "bogus_type" }]
+    };
+    const result = lintFlowObject(flow, { strictNodeTypes: false });
+    assert.equal(result.ok, true);
+    assert.ok(result.warnings.some(w => w.message.includes("unrecognized type")));
+  });
+
+  it("accepts all 13 valid types", () => {
+    const validTypes = [
+      "conversation", "end", "function", "transfer_call", "press_digit",
+      "branch", "sms", "extract_dynamic_variables", "agent_swap", "mcp",
+      "component", "bridge_transfer", "cancel_transfer"
+    ];
+    for (const type of validTypes) {
+      const flow = {
+        start_node_id: "a",
+        nodes: [{ id: "a", type }]
+      };
+      const result = lintFlowObject(flow, { strictNodeTypes: false });
+      assert.ok(
+        !result.errors.some(e => e.message.includes("unrecognized type")) &&
+        !result.warnings.some(w => w.message.includes("unrecognized type")),
+        `Type "${type}" should be recognized`
+      );
+    }
   });
 });
 

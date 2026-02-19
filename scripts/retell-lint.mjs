@@ -8,6 +8,39 @@ function push(arr, msg, meta = {}) {
   arr.push({ message: msg, ...meta });
 }
 
+/**
+ * Valid Retell node types and their required properties.
+ * Keep in sync with https://docs.retellai.com/api-references/create-conversation-flow
+ */
+const NODE_TYPE_REGISTRY = new Map([
+  ["conversation",              { required: ["instruction"],                                          terminal: false }],
+  ["end",                       { required: [],                                                       terminal: true  }],
+  ["function",                  { required: ["tool_id", "tool_type", "wait_for_result"],               terminal: false }],
+  ["transfer_call",             { required: ["transfer_destination", "transfer_option", "edge"],       terminal: false }],
+  ["press_digit",               { required: ["instruction"],                                          terminal: false }],
+  ["branch",                    { required: ["else_edge"],                                            terminal: false }],
+  ["sms",                       { required: ["instruction", "success_edge", "failed_edge"],           terminal: false }],
+  ["extract_dynamic_variables", { required: ["variables", "else_edge"],                               terminal: false }],
+  ["agent_swap",                { required: ["agent_id", "post_call_analysis_setting", "edge"],       terminal: false }],
+  ["mcp",                       { required: ["mcp_id", "mcp_tool_name", "wait_for_result"],           terminal: false }],
+  ["component",                 { required: ["component_id", "component_type", "else_edge"],          terminal: false }],
+  ["bridge_transfer",           { required: [],                                                       terminal: true  }],
+  ["cancel_transfer",           { required: [],                                                       terminal: true  }],
+]);
+
+/** Build the effective set of valid types, including user-defined extras. */
+function buildValidTypes() {
+  const types = new Set(NODE_TYPE_REGISTRY.keys());
+  const extra = process.env.RETELL_FLOWKIT_EXTRA_NODE_TYPES;
+  if (extra) {
+    for (const t of extra.split(",")) {
+      const trimmed = t.trim();
+      if (trimmed) types.add(trimmed);
+    }
+  }
+  return types;
+}
+
 function deepCollectEdges(node, fromId) {
   const edges = [];
   const stack = [{ v: node, path: [] }];
@@ -88,6 +121,7 @@ export function lintFlowObject(obj, options = {}) {
   const errors = [];
   const warnings = [];
   const strictCycles = options.strictCycles ?? true;
+  const strictNodeTypes = options.strictNodeTypes ?? true;
 
   if (!isObject(obj)) {
     push(errors, "Root must be a JSON object.");
@@ -128,6 +162,31 @@ export function lintFlowObject(obj, options = {}) {
     push(errors, `start_node_id "${startNodeId}" does not match any node id.`);
   }
 
+  // --- Node type and required property validation ---
+  {
+    const validTypes = buildValidTypes();
+    const target = strictNodeTypes ? errors : warnings;
+    for (const [id, node] of byId.entries()) {
+      const nodeType = node.type;
+      if (typeof nodeType !== "string" || !nodeType.trim()) {
+        push(target, `Node "${id}" is missing a "type" field. Valid types: ${[...NODE_TYPE_REGISTRY.keys()].join(", ")}.`, { nodeId: id });
+        continue;
+      }
+      if (!validTypes.has(nodeType)) {
+        push(target, `Node "${id}" has unrecognized type "${nodeType}". Valid types: ${[...NODE_TYPE_REGISTRY.keys()].join(", ")}.`, { nodeId: id });
+        continue;
+      }
+      const entry = NODE_TYPE_REGISTRY.get(nodeType);
+      if (entry) {
+        for (const prop of entry.required) {
+          if (node[prop] === undefined) {
+            push(target, `Node "${id}" (type "${nodeType}") is missing required property "${prop}".`, { nodeId: id, property: prop });
+          }
+        }
+      }
+    }
+  }
+
   const adjacency = new Map();
   const allEdges = [];
 
@@ -139,8 +198,10 @@ export function lintFlowObject(obj, options = {}) {
       adjacency.get(id).push(e.to);
     }
     if (!edges.length) {
-      const t = typeof node.type === "string" ? node.type.toLowerCase() : "";
-      if (t !== "end" && t !== "terminal") {
+      const t = typeof node.type === "string" ? node.type : "";
+      const entry = NODE_TYPE_REGISTRY.get(t);
+      const isTerminal = entry ? entry.terminal : (t === "end" || t === "terminal");
+      if (!isTerminal) {
         push(warnings, `Node "${id}" has no outgoing transitions detected.`);
       }
     }
@@ -229,6 +290,12 @@ export async function lintFile(path, options = {}) {
     ? process.env.RETELL_FLOWKIT_STRICT_CYCLES !== "0"
     : true;
 
-  return lintFlowObject(obj, { ...options, strictCycles });
+  const strictNodeTypes = process.env.RETELL_FLOWKIT_STRICT_NODE_TYPES
+    ? process.env.RETELL_FLOWKIT_STRICT_NODE_TYPES !== "0"
+    : true;
+
+  return lintFlowObject(obj, { ...options, strictCycles, strictNodeTypes });
 }
+
+export { NODE_TYPE_REGISTRY };
 

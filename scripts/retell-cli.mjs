@@ -41,11 +41,19 @@ if (cmd === "self-test") {
       { id: "a", next_node_id: "b" },
       { id: "b", next_node_id: "a" }
     ]
-  }, { strictCycles: true });
+  }, { strictCycles: true, strictNodeTypes: false });
   const t4 = !cycleResult.ok && cycleResult.errors.some(e => e.message.includes("Cycle"));
   console.log(`  ${t4 ? "PASS" : "FAIL"}: cycle detection works`);
 
-  const allPass = t1 && t2 && t3 && t4;
+  // Test 5: unknown type rejected in strict mode
+  const typeResult = lintFlowObject({
+    start_node_id: "a",
+    nodes: [{ id: "a", type: "bogus_type" }]
+  }, { strictNodeTypes: true });
+  const t5 = !typeResult.ok && typeResult.errors.some(e => e.message.includes("unrecognized type"));
+  console.log(`  ${t5 ? "PASS" : "FAIL"}: unknown type rejected in strict mode`);
+
+  const allPass = t1 && t2 && t3 && t4 && t5;
   console.log(`\n${allPass ? "All checks passed." : "Some checks FAILED."}`);
   process.exit(allPass ? 0 : 1);
 }
