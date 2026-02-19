@@ -82,7 +82,7 @@ describe("MCP Server", () => {
     assert.equal(init.result.serverInfo.version, "0.1.0");
   });
 
-  it("lists all 11 tools", async () => {
+  it("lists all 13 tools", async () => {
     const responses = await withMcpServer([
       { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }
     ]);
@@ -91,7 +91,9 @@ describe("MCP Server", () => {
     const names = toolsList.result.tools.map(t => t.name).sort();
     assert.deepEqual(names, [
       "retell_check_status",
+      "retell_create_agent",
       "retell_create_flow",
+      "retell_delete_agent",
       "retell_delete_flow",
       "retell_deploy_flow",
       "retell_get_agent",
@@ -191,6 +193,43 @@ describe("MCP Server", () => {
     // tier1/tier2 depend on whether RETELL_API_KEY is set.
     assert.equal(typeof status.tiers.tier1.active, "boolean");
     assert.equal(typeof status.tiers.tier2.active, "boolean");
+  });
+
+  it("retell_create_agent rejects flow_object + flow_id together", async () => {
+    const responses = await withMcpServer([
+      {
+        jsonrpc: "2.0", id: 1, method: "tools/call",
+        params: {
+          name: "retell_create_agent",
+          arguments: {
+            agent_name: "Test",
+            voice_id: "v1",
+            flow_object: { start_node_id: "a", nodes: [{ id: "a", type: "end" }] },
+            flow_id: "existing123"
+          }
+        }
+      }
+    ]);
+    const res = responses.get(1);
+    const body = JSON.parse(res.result.content[0].text);
+    assert.equal(body.ok, false);
+    assert.ok(body.error.includes("flow_object OR flow_id"));
+  });
+
+  it("retell_delete_agent refuses without confirm=true", async () => {
+    const responses = await withMcpServer([
+      {
+        jsonrpc: "2.0", id: 1, method: "tools/call",
+        params: {
+          name: "retell_delete_agent",
+          arguments: { agent_id: "test123", confirm: false }
+        }
+      }
+    ]);
+    const res = responses.get(1);
+    const body = JSON.parse(res.result.content[0].text);
+    assert.equal(body.ok, false);
+    assert.ok(body.error.includes("confirm"));
   });
 
   it("retell_delete_flow refuses without confirm=true", async () => {

@@ -56,4 +56,12 @@ Process:
    - Create the `./flows/` directory if it does not exist.
    - Write the specification to `./flows/<slugified-business-name>.flow.md`.
    - Report the file path and a brief summary: node count, main routing paths, node types used.
-   - Tell the user: "Review and edit the markdown, then run `/retell-flowkit:push ./flows/<name>.flow.md` to push it to Retell."
+
+7) **Offer Agent Creation**:
+   - Ask the user: "Want me to push this to Retell and create an agent now?"
+   - If yes:
+     a. Read the saved .flow.md file and convert it to Retell flow JSON.
+     b. Ask for a voice_id if not already known (suggest checking existing agents with `retell_list_agents`).
+     c. Use `retell_create_agent` with the flow_object, agent_name (derived from business name), and voice_id.
+     d. Report the created agent_id, flow_id, and a link to the Retell dashboard.
+   - If no: Tell the user they can push later with `/retell-flowkit:push ./flows/<name>.flow.md` or create an agent with `/retell-flowkit:agent create <name>`.

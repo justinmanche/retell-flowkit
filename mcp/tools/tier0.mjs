@@ -77,7 +77,7 @@ export function registerTier0(server, { apiKey }) {
       },
       tier2: {
         active: hasKey,
-        tools: ["retell_create_flow", "retell_update_flow", "retell_delete_flow", "retell_deploy_flow"],
+        tools: ["retell_create_flow", "retell_update_flow", "retell_delete_flow", "retell_deploy_flow", "retell_create_agent", "retell_delete_agent"],
         ...(hasKey ? {} : { reason: "RETELL_API_KEY not set" })
       }
     };
