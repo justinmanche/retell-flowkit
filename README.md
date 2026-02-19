@@ -10,6 +10,7 @@ A Claude Code plugin for creating, validating, and managing Retell conversation 
 - [Configuration](#configuration)
 - [Commands](#commands)
 - [Agents](#agents)
+- [Flow Specification Format](#flow-specification-format)
 - [How It Works](#how-it-works)
 - [MCP Server](#mcp-server)
 - [Manual CLI Usage](#manual-cli-usage)
@@ -32,10 +33,16 @@ chmod 600 ~/.claude/retell-flowkit.env
 # 4. Launch Claude Code with the plugin
 claude --plugin-dir /path/to/retell-flowkit
 
-# 5. Push a new flow directly to Retell
+# 5. Interactively design a flow (saved as markdown)
+/retell-flowkit:generate A dental office receptionist for Sunshine Dental
+
+# 6. Push the generated flow to Retell
+/retell-flowkit:push ./flows/sunshine-dental.flow.md
+
+# 7. Or push directly from a description
 /retell-flowkit:push A flow that greets the caller, asks for their preferred date and time, confirms the appointment, and ends.
 
-# 6. Fix an existing flow by ID
+# 8. Fix an existing flow by ID
 /retell-flowkit:fix flow_abc123 add a fallback node that transfers to a human agent
 ```
 
@@ -104,21 +111,65 @@ The `chmod 600` ensures only your user can read the file.
 
 ## Commands
 
-### `/retell-flowkit:push`
+### `/retell-flowkit:generate`
 
-Generate a new Retell conversation flow from a natural-language description and push it directly to Retell via API.
+Interactively design a Retell conversation flow with professional receptionist intelligence. Saves a detailed `.flow.md` markdown specification that you can review, edit, and then push.
 
 ```
-/retell-flowkit:push <description>
+/retell-flowkit:generate [optional description]
 ```
 
-**Example:**
+**Examples:**
 ```
-/retell-flowkit:push A customer support flow that asks the reason for calling, routes billing issues to a billing node, technical issues to a tech node, and all others to a general agent. Each path ends with a satisfaction survey before hanging up.
+/retell-flowkit:generate A dental office receptionist for Sunshine Dental
+/retell-flowkit:generate
 ```
 
 **What happens:**
+1. Asks targeted questions about your business (name, industry, routing, hours) — skips what it can infer
+2. Applies receptionist domain knowledge for intelligent defaults (greeting, farewell, error recovery, transfer protocols)
+3. Designs a complete flow graph with forward progression and explicit end states
+4. Saves the specification to `./flows/<business-name>.flow.md`
+5. Reports the file path and a summary of the flow structure
+6. You review/edit the markdown, then push with `/retell-flowkit:push`
+
+**Industry templates:** Dental, medical, legal, real estate, and general business patterns are built in. The command recognizes your industry from the description and pre-populates a flow skeleton.
+
+**Two-step workflow:**
+```
+# Step 1: Design interactively
+/retell-flowkit:generate A receptionist for Valley Medical Group
+
+# Step 2: Review the markdown, make edits, then push
+/retell-flowkit:push ./flows/valley-medical-group.flow.md
+```
+
+### `/retell-flowkit:push`
+
+Generate a new Retell conversation flow and push it directly to Retell via API. Accepts either a natural-language description or a `.flow.md` markdown specification file.
+
+```
+/retell-flowkit:push <description or path-to-.flow.md>
+```
+
+**Examples:**
+```
+# From natural language
+/retell-flowkit:push A customer support flow that asks the reason for calling, routes billing to a billing node, and all others to a general agent.
+
+# From a markdown spec file
+/retell-flowkit:push ./flows/sunshine-dental.flow.md
+```
+
+**What happens (natural language mode):**
 1. Claude proposes a node/edge plan in plain English
+2. Validates the flow with `retell_lint_flow`
+3. Pushes the flow to Retell with `retell_create_flow`
+4. Reports the new `conversation_flow_id`
+5. Asks if you want to deploy the flow to a voice agent
+
+**What happens (markdown mode):**
+1. Reads the `.flow.md` file and converts each section to Retell flow JSON
 2. Validates the flow with `retell_lint_flow`
 3. Pushes the flow to Retell with `retell_create_flow`
 4. Reports the new `conversation_flow_id`
@@ -146,7 +197,11 @@ Fix an existing Retell conversation flow by fetching it from the API, applying c
 
 ## Agents
 
-The plugin provides two specialist agents that Claude Code can delegate to:
+The plugin provides three specialist agents that Claude Code can delegate to:
+
+### retell-flow-generator
+
+Interactively gathers requirements for a Retell conversation flow and produces a structured `.flow.md` markdown specification. Embeds professional receptionist domain knowledge (greeting protocols, transfer best practices, error recovery patterns, industry-specific templates) and applies intelligent defaults to minimize questions. Used by the `/retell-flowkit:generate` command.
 
 ### retell-flow-architect
 
@@ -155,6 +210,68 @@ Designs Retell conversation flow graphs from natural language. Focuses on clean 
 ### retell-flow-doctor
 
 Repairs broken Retell conversation flows. Fetches flows from Retell by ID, restores structural integrity (broken references, duplicates, unintended cycles), validates with lint, and pushes fixes back via the API. Uses minimal diffs and iterates until all errors are resolved.
+
+## Flow Specification Format
+
+The `.flow.md` format is a structured markdown document that fully describes a Retell conversation flow. It is produced by `/retell-flowkit:generate` and consumed by `/retell-flowkit:push`.
+
+### Structure
+
+```markdown
+---
+start_speaker: agent
+model:
+  type: cascading
+  model: gpt-4.1-mini
+global_prompt: |
+  You are a receptionist for...
+variables:
+  caller_name: ""
+---
+
+# Flow Title
+
+## Greeting (conversation)
+
+> Welcome! How can I help you today?
+
+### Transitions
+
+- when: "Caller wants to schedule"
+  -> Schedule Appointment
+
+- when: "Caller has a billing question"
+  -> Billing
+
+- else -> Transfer to Front Desk
+
+## Schedule Appointment (conversation)
+
+> I'd be happy to help schedule...
+
+### Transitions
+
+- always -> Goodbye
+
+## Goodbye (end)
+
+> Thank you for calling! Have a great day.
+
+speak_during_execution: true
+```
+
+### Key conventions
+
+- **YAML frontmatter** for flow-level settings (`start_speaker`, `model`, `global_prompt`, `variables`)
+- **`## Node Name (type)`** for each node — IDs are auto-generated as snake_case from the name
+- **Blockquotes (`>`)** for instruction text — prefix with `(static)` for verbatim speech
+- **`### Transitions`** with `- when: "condition" -> Target Node` for edges
+- **Prompt conditions** use quoted strings; **equation conditions** use operators (`==`, `!=`, `>`, etc.)
+- **Special edges**: `always`, `else`, `on_transfer_fail`, `on_success`, `on_failure`, `skip_response`
+- **`### Variables`** for `extract_dynamic_variables` nodes
+- **`<!-- retell:raw -->`** + fenced JSON for advanced features the markdown syntax cannot express
+
+See `test/fixtures/sample-receptionist.flow.md` for a complete 18-node example.
 
 ## How It Works
 
@@ -302,8 +419,10 @@ retell-flowkit/
 ├── .mcp.json                # MCP server registration
 ├── agents/
 │   ├── retell-flow-architect.md   # Agent: designs flows from natural language
-│   └── retell-flow-doctor.md      # Agent: repairs flows via API
+│   ├── retell-flow-doctor.md      # Agent: repairs flows via API
+│   └── retell-flow-generator.md   # Agent: interactive flow design with receptionist expertise
 ├── commands/
+│   ├── generate.md          # /retell-flowkit:generate command (interactive design -> .flow.md)
 │   ├── push.md              # /retell-flowkit:push command (create + push to API)
 │   └── fix.md               # /retell-flowkit:fix command (fetch, fix, push via API)
 ├── hooks/
@@ -331,7 +450,7 @@ retell-flowkit/
 │   ├── lint.test.mjs        # Linter unit tests
 │   ├── hooks.test.mjs       # Hook integration tests
 │   ├── mcp.test.mjs         # MCP server integration tests
-│   └── fixtures/            # Test flow JSON fixtures
+│   └── fixtures/            # Test flow JSON and .flow.md fixtures
 ├── package.json
 └── README.md
 ```
