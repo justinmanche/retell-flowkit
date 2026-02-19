@@ -1,6 +1,6 @@
 # retell-flowkit
 
-A Claude Code plugin for creating, validating, and managing Retell conversation flows directly via the Retell API. It provides automatic contract injection, structural linting, and an MCP server with 9 tools for full Retell flow lifecycle management.
+A Claude Code plugin for managing Retell voice agents and conversation flows as a unified concept. Create, fix, update, and delete agents and their flows using natural language or slash commands. Includes automatic contract injection, structural linting with node type validation, and an MCP server with 15 tools for full agent + flow lifecycle management.
 
 ## Table of Contents
 
@@ -8,6 +8,7 @@ A Claude Code plugin for creating, validating, and managing Retell conversation 
 - [Installation](#installation)
 - [Getting Your Retell API Key](#getting-your-retell-api-key)
 - [Configuration](#configuration)
+- [Natural Language Usage](#natural-language-usage)
 - [Commands](#commands)
 - [Agents](#agents)
 - [Flow Specification Format](#flow-specification-format)
@@ -33,17 +34,23 @@ chmod 600 ~/.claude/retell-flowkit.env
 # 4. Launch Claude Code with the plugin
 claude --plugin-dir /path/to/retell-flowkit
 
-# 5. Interactively design a flow (saved as markdown)
+# 5. Create an agent with natural language
+"Generate me a Retell agent for a dental office receptionist"
+
+# 6. Or use the slash command
+/retell-flowkit:agent create a dental office receptionist for Sunshine Dental
+
+# 7. Fix an existing agent by name
+/retell-flowkit:agent fix CustomerSupport — it's not transferring calls correctly
+
+# 8. Design a flow interactively (saved as markdown)
 /retell-flowkit:generate A dental office receptionist for Sunshine Dental
 
-# 6. Push the generated flow to Retell
+# 9. Push a flow to Retell
 /retell-flowkit:push ./flows/sunshine-dental.flow.md
 
-# 7. Or push directly from a description
-/retell-flowkit:push A flow that greets the caller, asks for their preferred date and time, confirms the appointment, and ends.
-
-# 8. Fix an existing flow by ID
-/retell-flowkit:fix flow_abc123 add a fallback node that transfers to a human agent
+# 10. Fix a flow by ID or agent name
+/retell-flowkit:fix CustomerSupport add a fallback node that transfers to a human agent
 ```
 
 ## Installation
@@ -108,8 +115,52 @@ The `chmod 600` ensures only your user can read the file.
 | `RETELL_API_BASE_URL` | `https://api.retellai.com` | Retell API endpoint. Change only if using a custom or staging environment. |
 | `RETELL_FLOWKIT_API_VALIDATE` | `0` | Set to `1` to validate flow JSON against the Retell API after every Write/Edit of a local flow file. Creates a temporary flow and immediately deletes it. |
 | `RETELL_FLOWKIT_STRICT_CYCLES` | `1` | Set to `0` to treat cycles as warnings instead of errors. Useful for flows that intentionally loop (e.g., retry patterns). |
+| `RETELL_FLOWKIT_STRICT_NODE_TYPES` | `1` | Set to `0` to treat unrecognized node types as warnings instead of errors. |
+| `RETELL_FLOWKIT_EXTRA_NODE_TYPES` | *(none)* | Comma-separated list of additional node types to recognize (e.g., `custom_type,my_node`). |
+
+## Natural Language Usage
+
+You don't need slash commands to work with Retell. The plugin detects Retell-related prompts automatically and injects the right context. Just type what you want:
+
+```
+Generate me a Retell agent for a dental office
+Fix my agent CustomerSupport — it's not transferring calls correctly
+List my Retell agents
+Delete the TestAgent agent
+```
+
+The plugin uses co-occurrence detection to trigger on compound phrases like "retell agent", "conversation flow", or "voice agent", and avoids false positives on unrelated uses of "retell".
 
 ## Commands
+
+### `/retell-flowkit:agent`
+
+Unified entry point for agent management. The operation is inferred from your arguments.
+
+```
+/retell-flowkit:agent <natural language request>
+```
+
+**Examples:**
+```
+# Create a new agent with a flow
+/retell-flowkit:agent create a dental office receptionist for Sunshine Dental
+
+# Fix an existing agent
+/retell-flowkit:agent fix CustomerSupport — not transferring calls at the right time
+
+# Delete an agent (will prompt for confirmation)
+/retell-flowkit:agent delete agent_abc123
+
+# List agents
+/retell-flowkit:agent list my agents
+```
+
+**Operations:**
+- **Create** — designs a flow, lints it, creates both the flow and agent via API
+- **Fix** — resolves the agent by name or ID, fetches the flow, diagnoses whether the issue is a flow problem (node logic) or config problem (voice, model), applies minimal changes
+- **Delete** — confirms with you first, then deletes the agent and its linked flow
+- **List** — shows agents with name, ID, voice, and linked flow ID
 
 ### `/retell-flowkit:generate`
 
@@ -131,7 +182,7 @@ Interactively design a Retell conversation flow with professional receptionist i
 3. Designs a complete flow graph with forward progression and explicit end states
 4. Saves the specification to `./flows/<business-name>.flow.md`
 5. Reports the file path and a summary of the flow structure
-6. You review/edit the markdown, then push with `/retell-flowkit:push`
+6. Offers to push the flow to Retell and create an agent immediately, or you can review/edit first
 
 **Industry templates:** Dental, medical, legal, real estate, and general business patterns are built in. The command recognizes your industry from the description and pre-populates a flow skeleton.
 
@@ -177,23 +228,31 @@ Generate a new Retell conversation flow and push it directly to Retell via API. 
 
 ### `/retell-flowkit:fix`
 
-Fix an existing Retell conversation flow by fetching it from the API, applying changes, and pushing it back.
+Fix an existing Retell conversation flow by fetching it from the API, applying changes, and pushing it back. Accepts a flow ID, agent ID, or agent name as the first argument.
 
 ```
-/retell-flowkit:fix <flow-id> <goal-statement>
+/retell-flowkit:fix <flow-id | agent-id | agent-name> <goal-statement>
 ```
 
-**Example:**
+**Examples:**
 ```
-/retell-flowkit:fix flow_abc123 add a language selection node at the start that routes to English or Spanish versions of the flow
+# By flow ID
+/retell-flowkit:fix flow_abc123 add a language selection node at the start
+
+# By agent name
+/retell-flowkit:fix CustomerSupport add a fallback node that transfers to a human agent
+
+# By agent ID
+/retell-flowkit:fix agent_xyz789 fix the billing routing — it should go to the billing department
 ```
 
 **What happens:**
-1. Fetches the current flow from Retell with `retell_get_flow`
-2. Identifies the minimal set of changes to satisfy the goal
-3. Validates the modified flow with `retell_lint_flow`
-4. Pushes the updated flow with `retell_update_flow`
-5. Summarizes what changed and how it satisfies the goal
+1. Resolves the target — if not a flow ID, looks up the agent by name or ID and finds its linked flow
+2. Fetches the current flow from Retell
+3. Identifies the minimal set of changes to satisfy the goal
+4. Validates the modified flow with `retell_lint_flow`
+5. Pushes the updated flow with `retell_update_flow`
+6. Summarizes what changed and how it satisfies the goal
 
 ## Agents
 
@@ -279,13 +338,24 @@ The plugin uses two hooks to automatically assist with Retell flow work:
 
 ### 1. Prompt Detection (UserPromptSubmit Hook)
 
-When you type a prompt that mentions Retell-related terms (`retell`, `conversation flow`, `call flow`, `voice agent`, etc.), the plugin injects a contract into the conversation that reminds Claude to:
+When you type a prompt that mentions Retell-related terms, the plugin injects a contract into the conversation. Detection uses two tiers:
+
+- **Compound phrases** (fire unconditionally): "retell agent", "retell flow", "conversation flow", "voice agent", "flow.json", etc.
+- **Co-occurrence** (requires intent word): "retell" alone only triggers with words like "create", "fix", "update", "deploy", "agent", etc. — prevents false positives on "retell me about X"
+
+The injected contract includes two sections:
+
+**Flow Contract** — reminds Claude to:
 - Use MCP tools to work with flows directly via the Retell API
 - Build and validate flows in memory, then push via API (not local files)
-- Keep JSON strictly valid
-- Maintain referential integrity (start_node_id exists, unique node IDs, all destinations exist)
-- Avoid accidental cycles
-- Always lint before pushing to catch structural errors early
+- Keep JSON strictly valid with referential integrity
+- Avoid accidental cycles and always lint before pushing
+
+**Agent Contract** — reminds Claude to:
+- Use `retell_list_agents` and `retell_get_agent` to find and inspect agents
+- Determine if issues are flow problems vs config problems before making changes
+- Always confirm with the user before creating or deleting agents
+- Treat agent + flow as one logical unit
 
 ### 2. Automatic Validation (PostToolUse Hook)
 
@@ -306,11 +376,35 @@ The linter checks for:
 | Valid node objects | Error | Each node must be an object with a unique `id` string |
 | No duplicate IDs | Error | All node IDs must be unique |
 | start_node_id in nodes | Error | `start_node_id` must match an actual node |
+| Valid node type | Error | Each node must have a recognized `type` (see table below) |
+| Required properties | Error | Each node type must have its required properties present |
 | Valid destination refs | Error | All `destination_node_id` and `next_node_id` references must point to existing nodes |
 | No cycles | Error/Warning | Cycles are errors by default; set `RETELL_FLOWKIT_STRICT_CYCLES=0` for warnings |
 | Self-loops | Warning | Detected when a node references itself |
 | Unreachable nodes | Warning | Nodes not reachable from `start_node_id` |
-| No outgoing transitions | Warning | Non-terminal nodes with no edges (terminal = type "end" or "terminal") |
+| No outgoing transitions | Warning | Non-terminal nodes with no edges |
+
+### Valid Node Types
+
+The linter validates against all 13 Retell node types and their required properties:
+
+| Type | Required Properties | Terminal |
+|------|-------------------|----------|
+| `conversation` | `instruction` | No |
+| `end` | _(none)_ | Yes |
+| `function` | `tool_id`, `tool_type`, `wait_for_result` | No |
+| `transfer_call` | `transfer_destination`, `transfer_option`, `edge` | No |
+| `press_digit` | `instruction` | No |
+| `branch` | `else_edge` | No |
+| `sms` | `instruction`, `success_edge`, `failed_edge` | No |
+| `extract_dynamic_variables` | `variables`, `else_edge` | No |
+| `agent_swap` | `agent_id`, `post_call_analysis_setting`, `edge` | No |
+| `mcp` | `mcp_id`, `mcp_tool_name`, `wait_for_result` | No |
+| `component` | `component_id`, `component_type`, `else_edge` | No |
+| `bridge_transfer` | _(none)_ | Yes |
+| `cancel_transfer` | _(none)_ | Yes |
+
+Node type validation can be set to warning-only with `strict_types: false` in `retell_lint_flow`, or extended with custom types via `RETELL_FLOWKIT_EXTRA_NODE_TYPES`.
 
 ## MCP Server
 
@@ -332,6 +426,8 @@ The plugin includes an MCP server that gives Claude direct access to the Retell 
 |------|-------------|
 | `retell_list_flows` | List conversation flows with pagination |
 | `retell_get_flow` | Get a specific flow by ID (with optional version number) |
+| `retell_list_agents` | List voice agents with optional name filtering |
+| `retell_get_agent` | Get an agent by ID, optionally including its full flow JSON |
 
 **Tier 2 — Write API (requires `RETELL_API_KEY`):**
 
@@ -341,14 +437,28 @@ The plugin includes an MCP server that gives Claude direct access to the Retell 
 | `retell_update_flow` | Update an existing flow (PATCH semantics — only changed fields sent) |
 | `retell_delete_flow` | Delete a flow (requires explicit confirmation) |
 | `retell_deploy_flow` | Assign a flow to a voice agent and optionally publish |
+| `retell_create_agent` | Create an agent with optional inline flow (saga pattern with rollback) |
+| `retell_delete_agent` | Delete an agent and optionally its linked flow (requires confirmation) |
+| `retell_update_agent` | Update agent config and/or flow in one call (lints before any API calls) |
+| `retell_publish_agent` | Promote an agent's draft to production |
 
 ### How Tiering Works
 
 When the MCP server starts, it checks for `RETELL_API_KEY`:
-- **Key present:** All 9 tools are registered
+- **Key present:** All 15 tools are registered
 - **Key absent:** Only Tier-0 tools are registered. `retell_check_status` explains what to do to enable the remaining tools.
 
 This means the plugin always works for local linting, even without an API key.
+
+### Compound Agent Tools
+
+The agent tools use a **saga pattern** for multi-step operations:
+
+- `retell_create_agent` with `flow_object`: lint → create flow → create agent. On agent creation failure, the flow is rolled back (deleted). If rollback fails, an `orphaned_flow_id` is reported.
+- `retell_delete_agent` with `cleanup_flow=true`: fetch agent → delete agent → delete linked flow. Partial failure reports `orphaned_flow_id`.
+- `retell_update_agent` with `flow_patch`: lint flow → patch agent → patch flow. If lint fails, zero API calls are made. Partial success is reported if one step succeeds and the other fails.
+
+All compound tools return a `steps` array for full auditability.
 
 ### Retell API Endpoints Used
 
@@ -360,6 +470,12 @@ This means the plugin always works for local linting, even without an API key.
 | `retell_update_flow` | PATCH | `/update-conversation-flow/{id}` |
 | `retell_delete_flow` | DELETE | `/delete-conversation-flow/{id}` |
 | `retell_deploy_flow` | PATCH + POST | `/update-agent/{id}` + `/publish-agent/{id}` |
+| `retell_list_agents` | GET | `/list-agents` |
+| `retell_get_agent` | GET | `/get-agent/{id}` + `/get-conversation-flow/{id}` |
+| `retell_create_agent` | POST | `/create-conversation-flow` + `/create-agent` |
+| `retell_delete_agent` | GET + DELETE | `/get-agent/{id}` + `/delete-agent/{id}` + `/delete-conversation-flow/{id}` |
+| `retell_update_agent` | PATCH | `/update-agent/{id}` + `/update-conversation-flow/{id}` |
+| `retell_publish_agent` | POST | `/publish-agent/{id}` |
 
 ## Manual CLI Usage
 
@@ -422,6 +538,7 @@ retell-flowkit/
 │   ├── retell-flow-doctor.md      # Agent: repairs flows via API
 │   └── retell-flow-generator.md   # Agent: interactive flow design with receptionist expertise
 ├── commands/
+│   ├── agent.md             # /retell-flowkit:agent command (unified agent management)
 │   ├── generate.md          # /retell-flowkit:generate command (interactive design -> .flow.md)
 │   ├── push.md              # /retell-flowkit:push command (create + push to API)
 │   └── fix.md               # /retell-flowkit:fix command (fetch, fix, push via API)
