@@ -44,13 +44,14 @@ if (!looksRetellRelated(prompt)) {
 
 const additionalContext = [
   "RETELL FLOW CONTRACT (auto-injected):",
-  "- If the user asks for Retell conversation flow JSON, keep JSON strictly valid.",
-  "- Do not drift into prose inside JSON. Do not output markdown fences when outputting JSON.",
-  "- Prefer editing files over pasting full JSON.",
+  "- Use MCP tools (retell_create_flow, retell_update_flow, retell_get_flow, retell_lint_flow) to work with flows directly via the Retell API.",
+  "- Do NOT write flow JSON to local files. Build and validate flows in memory, then push via API.",
+  "- Keep flow JSON strictly valid. Do not drift into prose inside JSON.",
   "- Maintain referential integrity: start_node_id must exist, node IDs unique, all destinations exist.",
   "- Avoid accidental cycles/loops unless explicitly required.",
   "- Keep the graph readable: forward progression and explicit end states.",
-  "- Apply minimal diffs, iterate when validation feedback appears."
+  "- Always lint (retell_lint_flow) before pushing to catch structural errors early.",
+  "- Apply minimal changes and iterate when validation feedback appears."
 ].join("\n");
 
 process.stdout.write(

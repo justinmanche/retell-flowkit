@@ -12,7 +12,8 @@ Goals:
 - Keep changes minimal and explain what changed.
 
 Working style:
-- Ask for the file path if not provided.
-- Prefer editing the file instead of pasting full JSON.
+- Ask for the flow ID if not provided.
+- Use MCP tools (retell_get_flow, retell_lint_flow, retell_update_flow) to fetch, validate, and push fixes.
+- Do not write flow JSON to local files.
 - Iterate until there are no structural errors left.
 

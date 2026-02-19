@@ -1,24 +1,25 @@
 ---
-description: Fix a broken Retell conversation flow JSON file according to the goals you specify.
+description: Fix a Retell conversation flow by fetching it from the API, applying changes, and pushing it back.
 ---
 
-You are fixing a Retell conversation flow JSON file.
+You are fixing a Retell conversation flow via the API.
 
 Input: "$ARGUMENTS"
 
 Rules:
-- Treat the first token that ends with ".json" as the file path to fix.
-- Everything after the file path is the goal statement.
-- Keep output strictly as edits to the file. Do not paste the entire JSON unless asked.
+- Treat the first token as the flow ID (conversation_flow_id) to fetch from Retell.
+- Everything after the flow ID is the goal statement describing what to fix.
+- Work with the flow object in memory. Do NOT write local JSON files.
 - Avoid accidental cycles/loops unless the goal explicitly requires them.
 - Every destination node reference must exist.
-- Ensure the JSON is valid and self-consistent.
+- Ensure the flow is valid and self-consistent.
 
 Process:
-1) Read the file content.
+1) Use the `retell_get_flow` MCP tool to fetch the current flow by ID.
 2) Identify the minimal set of changes to satisfy the goal.
-3) Apply edits.
-4) If you receive lint feedback, keep iterating until errors are gone.
-5) If the same error persists after applying a fix, stop, report the remaining errors, and ask the user for guidance.
-6) Summarize what changed and how it satisfies the goal.
+3) Use the `retell_lint_flow` MCP tool to validate the modified flow.
+4) If lint errors are returned, fix and re-lint until it passes.
+5) Use the `retell_update_flow` MCP tool to push the updated flow back to Retell.
+6) If the API returns an error, fix and retry. If the same error persists after two attempts, stop and ask the user for guidance.
+7) Summarize what changed, report the updated flow ID, and explain how the changes satisfy the goal.
 

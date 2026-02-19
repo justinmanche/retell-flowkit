@@ -124,7 +124,7 @@ describe("UserPromptSubmit hook (retell-userprompt.mjs)", () => {
     const output = JSON.parse(result.stdout);
     assert.ok(output.hookSpecificOutput);
     assert.ok(output.hookSpecificOutput.additionalContext.includes("RETELL FLOW CONTRACT"));
-    assert.ok(output.hookSpecificOutput.additionalContext.includes("referential integrity"));
+    assert.ok(output.hookSpecificOutput.additionalContext.includes("MCP tools"));
   });
 
   it("injects contract for prompt mentioning voice agent", async () => {
