@@ -1,6 +1,6 @@
 # retell-flowkit
 
-A Claude Code plugin for managing Retell voice agents and conversation flows as a unified concept. Create, fix, update, and delete agents and their flows using natural language or slash commands. Includes automatic contract injection, structural linting with node type validation, and an MCP server with 15 tools for full agent + flow lifecycle management.
+A Claude Code plugin for managing Retell voice agents and conversation flows as a unified concept. Create, fix, update, and delete agents and their flows using natural language or slash commands. Includes automatic contract injection, structural linting with node type validation, and an MCP server with 16 tools for full agent + flow lifecycle management.
 
 ## Table of Contents
 
@@ -428,6 +428,7 @@ The plugin includes an MCP server that gives Claude direct access to the Retell 
 | `retell_get_flow` | Get a specific flow by ID (with optional version number) |
 | `retell_list_agents` | List voice agents with optional name filtering |
 | `retell_get_agent` | Get an agent by ID, optionally including its full flow JSON |
+| `retell_list_voices` | List available voices by gender, provider, and accent |
 
 **Tier 2 — Write API (requires `RETELL_API_KEY`):**
 
@@ -445,7 +446,7 @@ The plugin includes an MCP server that gives Claude direct access to the Retell 
 ### How Tiering Works
 
 When the MCP server starts, it checks for `RETELL_API_KEY`:
-- **Key present:** All 15 tools are registered
+- **Key present:** All 16 tools are registered
 - **Key absent:** Only Tier-0 tools are registered. `retell_check_status` explains what to do to enable the remaining tools.
 
 This means the plugin always works for local linting, even without an API key.
@@ -470,6 +471,7 @@ All compound tools return a `steps` array for full auditability.
 | `retell_update_flow` | PATCH | `/update-conversation-flow/{id}` |
 | `retell_delete_flow` | DELETE | `/delete-conversation-flow/{id}` |
 | `retell_deploy_flow` | PATCH + POST | `/update-agent/{id}` + `/publish-agent/{id}` |
+| `retell_list_voices` | GET | `/list-voices` |
 | `retell_list_agents` | GET | `/list-agents` |
 | `retell_get_agent` | GET | `/get-agent/{id}` + `/get-conversation-flow/{id}` |
 | `retell_create_agent` | POST | `/create-conversation-flow` + `/create-agent` |

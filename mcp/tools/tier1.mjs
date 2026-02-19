@@ -119,6 +119,63 @@ export function registerTier1(server, { apiKey, baseUrl }) {
     return { content: [{ type: "text", text: JSON.stringify({ ok: true, agents }, null, 2) }] };
   });
 
+  // --- retell_list_voices ---
+  server.registerTool("retell_list_voices", {
+    description:
+      "List available Retell voices. " +
+      "Returns voice options with name, gender, accent, and provider. " +
+      "Use this to help users pick a voice when creating an agent — " +
+      "NEVER ask users for a raw voice_id.",
+    inputSchema: {
+      filter_gender: z
+        .enum(["male", "female"])
+        .optional()
+        .describe("Filter by gender"),
+      filter_provider: z
+        .string()
+        .optional()
+        .describe("Filter by provider (e.g. 'elevenlabs', 'openai')")
+    }
+  }, async ({ filter_gender, filter_provider }) => {
+    const authErr = guardAuth();
+    if (authErr) return { content: [{ type: "text", text: JSON.stringify(authErr) }], isError: true };
+
+    const res = await retellFetch(
+      "/list-voices",
+      { method: "GET", apiKey, baseUrl }
+    );
+
+    if (!res.ok) {
+      return { content: [{ type: "text", text: JSON.stringify({ ok: false, error: res.error }) }], isError: true };
+    }
+
+    let voices = Array.isArray(res.body) ? res.body : res.body?.voices ?? res.body;
+
+    if (filter_gender && Array.isArray(voices)) {
+      const g = filter_gender.toLowerCase();
+      voices = voices.filter(v => (v.gender || "").toLowerCase() === g);
+    }
+    if (filter_provider && Array.isArray(voices)) {
+      const p = filter_provider.toLowerCase();
+      voices = voices.filter(v => (v.provider || "").toLowerCase().includes(p));
+    }
+
+    // Return only the fields callers need
+    const trimmed = Array.isArray(voices)
+      ? voices.map(v => ({
+          voice_id: v.voice_id,
+          voice_name: v.voice_name,
+          provider: v.provider,
+          gender: v.gender,
+          accent: v.accent ?? null,
+          age: v.age ?? null,
+          preview_audio_url: v.preview_audio_url ?? null
+        }))
+      : voices;
+
+    return { content: [{ type: "text", text: JSON.stringify({ ok: true, voices: trimmed }, null, 2) }] };
+  });
+
   // --- retell_get_agent ---
   server.registerTool("retell_get_agent", {
     description:

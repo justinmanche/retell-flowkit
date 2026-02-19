@@ -1,6 +1,6 @@
 {
   "name": "retell-flowkit",
-  "description": "Keeps Claude Code on-track when generating and fixing Retell conversation flow JSON (prompt contract, linting hooks, optional API validation).",
+  "description": "Manage Retell voice agents and conversation flows — create, fix, update, delete, and design using natural language or slash commands.",
   "version": "0.1.0",
   "author": { "name": "Justin" }
 }

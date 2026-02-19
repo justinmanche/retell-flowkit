@@ -63,7 +63,7 @@ export function registerTier0(server, { apiKey }) {
     description:
       "Check which retell-flowkit tool tiers are active. " +
       "Tier 0 (lint) is always available. " +
-      "Tier 1 (list/get flows) and Tier 2 (create/update/delete/deploy) " +
+      "Tier 1 (list/get flows, agents, and voices) and Tier 2 (create/update/delete/deploy) " +
       "require RETELL_API_KEY. Returns active tiers and setup instructions.",
     inputSchema: {}
   }, async () => {
@@ -72,7 +72,7 @@ export function registerTier0(server, { apiKey }) {
       tier0: { active: true, tools: ["retell_lint_flow", "retell_lint_file", "retell_check_status"] },
       tier1: {
         active: hasKey,
-        tools: ["retell_list_flows", "retell_get_flow"],
+        tools: ["retell_list_flows", "retell_get_flow", "retell_list_agents", "retell_get_agent", "retell_list_voices"],
         ...(hasKey ? {} : { reason: "RETELL_API_KEY not set" })
       },
       tier2: {

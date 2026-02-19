@@ -82,7 +82,7 @@ describe("MCP Server", () => {
     assert.equal(init.result.serverInfo.version, "0.1.0");
   });
 
-  it("lists all 15 tools", async () => {
+  it("lists all 16 tools", async () => {
     const responses = await withMcpServer([
       { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }
     ]);
@@ -102,6 +102,7 @@ describe("MCP Server", () => {
       "retell_lint_flow",
       "retell_list_agents",
       "retell_list_flows",
+      "retell_list_voices",
       "retell_publish_agent",
       "retell_update_agent",
       "retell_update_flow"
