@@ -82,7 +82,7 @@ describe("MCP Server", () => {
     assert.equal(init.result.serverInfo.version, "0.1.0");
   });
 
-  it("lists all 13 tools", async () => {
+  it("lists all 15 tools", async () => {
     const responses = await withMcpServer([
       { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }
     ]);
@@ -102,6 +102,8 @@ describe("MCP Server", () => {
       "retell_lint_flow",
       "retell_list_agents",
       "retell_list_flows",
+      "retell_publish_agent",
+      "retell_update_agent",
       "retell_update_flow"
     ]);
   });
@@ -230,6 +232,22 @@ describe("MCP Server", () => {
     const body = JSON.parse(res.result.content[0].text);
     assert.equal(body.ok, false);
     assert.ok(body.error.includes("confirm"));
+  });
+
+  it("retell_update_agent rejects empty patch", async () => {
+    const responses = await withMcpServer([
+      {
+        jsonrpc: "2.0", id: 1, method: "tools/call",
+        params: {
+          name: "retell_update_agent",
+          arguments: { agent_id: "test123" }
+        }
+      }
+    ]);
+    const res = responses.get(1);
+    const body = JSON.parse(res.result.content[0].text);
+    assert.equal(body.ok, false);
+    assert.ok(body.error.includes("Nothing to update"));
   });
 
   it("retell_delete_flow refuses without confirm=true", async () => {

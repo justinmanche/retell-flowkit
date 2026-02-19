@@ -344,6 +344,178 @@ export function registerTier2(server, { apiKey, baseUrl }) {
     };
   });
 
+  // --- retell_update_agent ---
+  server.registerTool("retell_update_agent", {
+    description:
+      "Update an existing Retell voice agent and/or its conversation flow in one call. " +
+      "If flow_patch is provided, it is linted locally BEFORE any API calls are made — " +
+      "if lint fails, zero API calls happen. " +
+      "Returns a steps audit trail with partial failure reporting.",
+    inputSchema: {
+      agent_id: z.string().describe("The agent_id to update"),
+      agent_patch: z.object({}).passthrough().optional()
+        .describe("Agent fields to PATCH (voice_id, language, model, etc.)"),
+      flow_patch: z.object({}).passthrough().optional()
+        .describe("Flow fields to PATCH (nodes, start_node_id, etc.) — linted before any API call"),
+      flow_version: z.number().int().optional()
+        .describe("Flow version to update (default: latest draft)"),
+      skip_lint: z.boolean().optional()
+        .describe("Skip local lint of flow_patch before updating (default: false)")
+    },
+    annotations: { destructiveHint: false, readOnlyHint: false }
+  }, async ({ agent_id, agent_patch, flow_patch, flow_version, skip_lint }) => {
+    const authErr = guardAuth();
+    if (authErr) return { content: [{ type: "text", text: JSON.stringify(authErr) }], isError: true };
+
+    if (!agent_patch && !flow_patch) {
+      return {
+        content: [{ type: "text", text: JSON.stringify({ ok: false, error: "Provide agent_patch and/or flow_patch. Nothing to update." }) }],
+        isError: true
+      };
+    }
+
+    const steps = [];
+
+    // Pre-validate: lint flow_patch before any API calls
+    if (flow_patch && !skip_lint && flow_patch.nodes && flow_patch.start_node_id) {
+      const lint = lintFlowObject(flow_patch, { strictCycles: true });
+      steps.push({ step: "lint_flow", ok: lint.ok, errors: lint.errors, warnings: lint.warnings });
+      if (!lint.ok) {
+        return {
+          content: [{ type: "text", text: JSON.stringify({ ok: false, steps, error: "Flow lint failed. No API calls were made." }, null, 2) }],
+          isError: true
+        };
+      }
+    }
+
+    let agentResult = null;
+    let flowResult = null;
+    let agentPatched = false;
+    let flowPatched = false;
+
+    // Step 1: Patch agent config if provided
+    if (agent_patch) {
+      const agentRes = await retellFetch(`/update-agent/${agent_id}`, {
+        method: "PATCH", body: agent_patch, apiKey, baseUrl
+      });
+      steps.push({ step: "patch_agent", ok: agentRes.ok, ...(agentRes.ok ? {} : { error: agentRes.error }) });
+
+      if (agentRes.ok) {
+        agentPatched = true;
+        agentResult = agentRes.body;
+      } else {
+        // If agent patch fails and we also have flow_patch, skip flow to avoid inconsistent state
+        if (flow_patch) {
+          steps.push({ step: "patch_flow", ok: false, skipped: true, reason: "Skipped because agent patch failed." });
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify({ ok: false, steps, error: "Failed to update agent." }, null, 2) }],
+          isError: true
+        };
+      }
+    }
+
+    // Step 2: Patch flow if provided
+    if (flow_patch) {
+      // Resolve flow ID from agent
+      let flowId = null;
+      if (agentResult) {
+        flowId = agentResult?.response_engine?.conversation_flow_id;
+      } else {
+        // Need to fetch agent to get flow ID
+        const agentRes = await retellFetch(`/get-agent/${agent_id}`, {
+          method: "GET", apiKey, baseUrl
+        });
+        steps.push({ step: "fetch_agent", ok: agentRes.ok });
+        if (agentRes.ok) {
+          flowId = agentRes.body?.response_engine?.conversation_flow_id;
+          agentResult = agentRes.body;
+        }
+      }
+
+      if (!flowId) {
+        steps.push({ step: "patch_flow", ok: false, error: "Agent has no linked conversation flow." });
+        return {
+          content: [{ type: "text", text: JSON.stringify({
+            ok: false,
+            partial: agentPatched,
+            steps,
+            ...(agentPatched ? { agent_patched: true, flow_patched: false } : {}),
+            error: "Agent has no linked conversation flow to patch."
+          }, null, 2) }],
+          isError: true
+        };
+      }
+
+      const flowQs = flow_version != null ? `?version=${flow_version}` : "";
+      const flowRes = await retellFetch(`/update-conversation-flow/${flowId}${flowQs}`, {
+        method: "PATCH", body: flow_patch, apiKey, baseUrl
+      });
+      steps.push({ step: "patch_flow", ok: flowRes.ok, flow_id: flowId, ...(flowRes.ok ? {} : { error: flowRes.error }) });
+
+      if (flowRes.ok) {
+        flowPatched = true;
+        flowResult = flowRes.body;
+      } else if (agentPatched) {
+        // Partial success: agent was patched but flow failed
+        return {
+          content: [{ type: "text", text: JSON.stringify({
+            ok: false,
+            partial: true,
+            steps,
+            agent_patched: true,
+            flow_patched: false,
+            agent: agentResult,
+            error: "Agent was updated but flow patch failed."
+          }, null, 2) }],
+          isError: true
+        };
+      } else {
+        return {
+          content: [{ type: "text", text: JSON.stringify({ ok: false, steps, error: "Failed to update flow." }, null, 2) }],
+          isError: true
+        };
+      }
+    }
+
+    return {
+      content: [{ type: "text", text: JSON.stringify({
+        ok: true,
+        steps,
+        agent_patched: agentPatched,
+        flow_patched: flowPatched,
+        ...(agentResult ? { agent: agentResult } : {}),
+        ...(flowResult ? { flow: flowResult } : {})
+      }, null, 2) }]
+    };
+  });
+
+  // --- retell_publish_agent ---
+  server.registerTool("retell_publish_agent", {
+    description:
+      "Publish a Retell voice agent, promoting the current draft to production. " +
+      "This makes the agent's latest configuration and flow live for callers.",
+    inputSchema: {
+      agent_id: z.string().describe("The agent_id to publish")
+    },
+    annotations: { destructiveHint: false, readOnlyHint: false }
+  }, async ({ agent_id }) => {
+    const authErr = guardAuth();
+    if (authErr) return { content: [{ type: "text", text: JSON.stringify(authErr) }], isError: true };
+
+    const res = await retellFetch(`/publish-agent/${agent_id}`, {
+      method: "POST", apiKey, baseUrl
+    });
+
+    if (!res.ok) {
+      return { content: [{ type: "text", text: JSON.stringify({ ok: false, error: res.error }) }], isError: true };
+    }
+
+    return {
+      content: [{ type: "text", text: JSON.stringify({ ok: true, agent_id, published: true }, null, 2) }]
+    };
+  });
+
   // --- retell_deploy_flow ---
   server.registerTool("retell_deploy_flow", {
     description:
