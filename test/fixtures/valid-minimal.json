@@ -1,0 +1,6 @@
+{
+  "start_node_id": "only",
+  "nodes": [
+    { "id": "only", "type": "end" }
+  ]
+}

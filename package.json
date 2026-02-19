@@ -1,0 +1,17 @@
+{
+  "name": "retell-flowkit",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:lint": "node --test test/lint.test.mjs",
+    "test:hooks": "node --test test/hooks.test.mjs",
+    "test:mcp": "node --test test/mcp.test.mjs",
+    "self-test": "node scripts/retell-cli.mjs self-test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.26.0",
+    "zod": "^4.3.6"
+  }
+}

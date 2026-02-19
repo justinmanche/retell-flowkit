@@ -1,0 +1,6 @@
+{
+  "start_node_id": "missing",
+  "nodes": [
+    { "id": "a", "type": "end" }
+  ]
+}

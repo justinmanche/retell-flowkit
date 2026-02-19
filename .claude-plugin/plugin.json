@@ -1,0 +1,7 @@
+{
+  "name": "retell-flowkit",
+  "description": "Keeps Claude Code on-track when generating and fixing Retell conversation flow JSON (prompt contract, linting hooks, optional API validation).",
+  "version": "0.1.0",
+  "author": { "name": "Justin" }
+}
+

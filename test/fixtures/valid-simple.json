@@ -1,0 +1,26 @@
+{
+  "start_node_id": "greeting",
+  "nodes": [
+    {
+      "id": "greeting",
+      "type": "start",
+      "next_node_id": "ask_name"
+    },
+    {
+      "id": "ask_name",
+      "type": "question",
+      "conditions": [
+        { "destination_node_id": "confirm" }
+      ]
+    },
+    {
+      "id": "confirm",
+      "type": "statement",
+      "next_node_id": "goodbye"
+    },
+    {
+      "id": "goodbye",
+      "type": "end"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "start_node_id": "a",
+  "nodes": [
+    { "id": "a", "type": "end" },
+    { "id": "orphan", "type": "end" }
+  ]
+}
